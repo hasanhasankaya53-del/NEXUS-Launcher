@@ -105,82 +105,78 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: NEXUS-x86_64
+          path: art
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Locate APK
+        id: apk
+        run: |
+          find art -name 'NEXUS-debug-x86_64.apk' -print
+          APK=$(find art -name 'NEXUS-debug-x86_64.apk' | head -1)
+          if [ -z "$APK" ]; then echo "APK not found"; find art -type f | head -50; exit 1; fi
+          echo "apk=$APK" >> $GITHUB_OUTPUT
+          ls -la "$APK"
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 30
           disk-size: 8G
           ram-size: 4096M
           arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
+            set +e
             mkdir -p test-out
-            CRASH=0
-            adb install -r out/NEXUS-debug-x86_64.apk || { echo "install failed"; exit 1; }
+            APK="${{ steps.apk.outputs.apk }}"
+            echo "Installing $APK"
+            adb install -r "$APK"
+            INSTALL_RC=$?
+            if [ $INSTALL_RC -ne 0 ]; then echo "install failed rc=$INSTALL_RC"; exit 1; fi
             adb logcat -c
-            adb shell monkey -p app.nexus.launcher -c android.intent.category.LAUNCHER 1 || true
-            sleep 15
-            for i in $(seq 1 12); do
-              if adb shell pidof app.nexus.launcher >/dev/null 2>&1; then break; fi
-              sleep 2
-            done
-            sleep 10
-            adb exec-out screencap -p > test-out/screenshot.png 2>/dev/null || true
-            adb shell uiautomator dump /sdcard/window_dump.xml 2>/dev/null || true
-            adb pull /sdcard/window_dump.xml test-out/ui_hierarchy.xml 2>/dev/null || true
-            adb logcat -d > test-out/logcat.txt 2>/dev/null || true
+            adb shell monkey -p app.nexus.launcher -c android.intent.category.LAUNCHER 1
+            sleep 20
+            adb exec-out screencap -p > test-out/screenshot.png
+            adb shell uiautomator dump /sdcard/window_dump.xml
+            adb pull /sdcard/window_dump.xml test-out/ui_hierarchy.xml
+            adb logcat -d > test-out/logcat.txt
             {
               echo "=== NEXUS emulator UI / crash raporu ==="
               echo "Tarih: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
               echo ""
               echo "--- process ---"
-              if adb shell pidof app.nexus.launcher >/dev/null 2>&1; then
-                echo "Process ayakta: $(adb shell pidof app.nexus.launcher)"
-              else
-                echo "UYARI: process bulunamadi (kapanmis olabilir)"
-              fi
+              adb shell pidof app.nexus.launcher || echo "UYARI: process yok"
               echo ""
-              echo "--- UI hierarchy ozeti (resource-id) ---"
+              echo "--- UI hierarchy resource-ids ---"
               if [ -f test-out/ui_hierarchy.xml ]; then
-                grep -oE 'resource-id="[^"]+"' test-out/ui_hierarchy.xml 2>/dev/null | sort -u | head -80 || true
+                grep -oE 'resource-id="[^"]+"' test-out/ui_hierarchy.xml | sort -u | head -80
                 echo ""
                 echo "--- NEXUS ana ekran kontrolleri ---"
                 for id in skin_viewer nexus_wordmark nexus_stage version_card start loader_button left_menu right_menu account; do
-                  if grep -q "id/$id" test-out/ui_hierarchy.xml 2>/dev/null; then
-                    echo "BULUNDU: $id"
-                  else
-                    echo "EKSIK: $id"
-                  fi
+                  if grep -q "id/$id" test-out/ui_hierarchy.xml; then echo "BULUNDU: $id"; else echo "EKSIK: $id"; fi
                 done
-                if grep -qE 'text="NEXUS"|text="OYNA"|text="PLAY"' test-out/ui_hierarchy.xml 2>/dev/null; then
+                if grep -qE 'text="NEXUS"|text="OYNA"|text="PLAY"' test-out/ui_hierarchy.xml; then
                   echo "BULUNDU: NEXUS / OYNA / PLAY metni"
                 else
-                  echo "UYARI: NEXUS veya OYNA metni hierarchy'de gorunmedi (splash veya izin ekrani olabilir)"
+                  echo "UYARI: NEXUS/OYNA metni yok (splash veya izin ekrani olabilir)"
                 fi
               else
-                echo "HATA: ui_hierarchy.xml alinamadi"
+                echo "HATA: ui_hierarchy.xml yok"
               fi
               echo ""
-              echo "--- crash / fatal ---"
-              if grep -qE "FATAL EXCEPTION|Fatal signal|AndroidRuntime.*FATAL" test-out/logcat.txt 2>/dev/null; then
+              echo "--- crash ---"
+              if grep -qE "FATAL EXCEPTION|Fatal signal|AndroidRuntime.*FATAL" test-out/logcat.txt; then
                 echo "CRASH TESPIT EDILDI"
-                grep -nE -A25 "FATAL EXCEPTION|Fatal signal|AndroidRuntime.*FATAL" test-out/logcat.txt | head -80 || true
-                CRASH=1
+                grep -nE -A20 "FATAL EXCEPTION|Fatal signal" test-out/logcat.txt | head -60
+                echo CRASH > test-out/CRASH_FLAG
               else
-                echo "Crash yok (FATAL EXCEPTION / Fatal signal bulunamadi)"
+                echo "Crash yok"
               fi
               echo ""
-              echo "--- son log satirlari ---"
-              grep -E "app.nexus.launcher|FCL|NEXUS|MainActivity|Splash|AndroidRuntime" test-out/logcat.txt 2>/dev/null | tail -50 || true
+              grep -E "app.nexus.launcher|AndroidRuntime|MainActivity|Splash" test-out/logcat.txt | tail -40 || true
             } | tee test-out/ui-raporu.txt
-            if [ "$CRASH" = "1" ]; then
-              echo "Emulator testi: CRASH nedeniyle FAIL"
-              exit 1
-            fi
-            echo "Emulator testi tamamlandi (crash yok). UI ogesi eksikleri sadece raporlanir."
+            if [ -f test-out/CRASH_FLAG ]; then exit 1; fi
             exit 0
       - uses: actions/upload-artifact@v4
         if: always()
@@ -212,14 +208,16 @@ jobs:
             echo "kurulum_testi: $INSTALL"
             echo ""
             echo "Test edilmedi: Microsoft giris (OAuth secret yoksa), skin yukleme, 3D skin dondurme, oyun kontrolleri, oyun baslatma"
-            echo "UI dogrulama: x86_64 emulatorde screenshot + hierarchy (tasarim Java katmani ayni; native ABI ayri)"
+            echo "UI dogrulama: x86_64 emulatorde screenshot + hierarchy"
           } > res/durum.txt
           for a in arm64 x86_64; do
-            d=art/NEXUS-$a
+            d=$(find art -type d -name "NEXUS-$a" 2>/dev/null | head -1)
+            [ -z "$d" ] && d=art/NEXUS-$a
             [ -f $d/out/derleme-raporu.txt ] && cp $d/out/derleme-raporu.txt res/rapor-$a.txt
             [ -f $d/build.log ] && { grep -nE "^e: |error:|FAILED|What went wrong" -A4 $d/build.log | head -80; echo ----; tail -n 40 $d/build.log; } > res/build-$a.txt || true
           done
           t=$(find art -type d -name test-out 2>/dev/null | head -1)
+          [ -z "$t" ] && t=$(find art -path '*/test-out' -type d 2>/dev/null | head -1)
           if [ -n "$t" ]; then
             [ -f "$t/ui-raporu.txt" ] && cp "$t/ui-raporu.txt" res/ui-raporu.txt
             [ -f "$t/ui_hierarchy.xml" ] && cp "$t/ui_hierarchy.xml" res/ui_hierarchy.xml
