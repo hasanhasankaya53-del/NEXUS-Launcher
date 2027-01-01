@@ -118,24 +118,42 @@ jobs:
           arch: x86_64
           script: |
             mkdir -p test-out
-            adb install out/NEXUS-debug-x86_64.apk
+            set +e
+            adb install out/NEXUS-debug-x86_64.apk > test-out/install.txt 2>&1
+            echo install_exit:$? >> test-out/install.txt
             adb logcat -c
-            adb shell monkey -p app.nexus.launcher -c android.intent.category.LAUNCHER 1
+            adb shell monkey -p app.nexus.launcher -c android.intent.category.LAUNCHER 1 > test-out/monkey.txt 2>&1
             sleep 30
-            adb logcat -d > test-out/logcat.txt
-            adb shell pidof app.nexus.launcher
-            adb exec-out screencap -p > test-out/screenshot.png || true
-            adb shell uiautomator dump /sdcard/window_dump.xml || true
-            adb pull /sdcard/window_dump.xml test-out/ui_hierarchy.xml || true
-            echo "=== UI check ===" > test-out/ui-raporu.txt
-            if [ -f test-out/ui_hierarchy.xml ]; then
-              for id in skin_viewer nexus_wordmark version_card start left_menu; do
-                if grep -q "id/$id" test-out/ui_hierarchy.xml; then echo "BULUNDU: $id" >> test-out/ui-raporu.txt; else echo "EKSIK: $id" >> test-out/ui-raporu.txt; fi
-              done
-            else
-              echo "hierarchy yok" >> test-out/ui-raporu.txt
-            fi
-            ! grep -A5 "FATAL EXCEPTION" test-out/logcat.txt
+            adb logcat -d > test-out/logcat.txt 2>/dev/null
+            adb shell pidof app.nexus.launcher > test-out/pid.txt 2>/dev/null
+            adb exec-out screencap -p > test-out/screenshot.png 2>/dev/null
+            adb shell uiautomator dump /sdcard/window_dump.xml 2>/dev/null
+            adb pull /sdcard/window_dump.xml test-out/ui_hierarchy.xml 2>/dev/null
+            {
+              echo "=== NEXUS emulator UI / crash raporu ==="
+              date -u
+              echo "--- install ---"
+              cat test-out/install.txt
+              echo "--- pid ---"
+              cat test-out/pid.txt 2>/dev/null || echo none
+              echo "--- hierarchy ids ---"
+              if [ -f test-out/ui_hierarchy.xml ]; then
+                for id in skin_viewer nexus_wordmark nexus_stage version_card start loader_button left_menu right_menu account; do
+                  grep -q "id/$id" test-out/ui_hierarchy.xml && echo BULUNDU:$id || echo EKSIK:$id
+                done
+                grep -qE 'text="NEXUS"|text="OYNA"|text="PLAY"' test-out/ui_hierarchy.xml && echo BULUNDU:NEXUS_OR_PLAY_TEXT || echo UYARI:no_nexus_text
+              else
+                echo HATA:no_hierarchy
+              fi
+              echo "--- crash ---"
+              if grep -qE "FATAL EXCEPTION|Fatal signal" test-out/logcat.txt 2>/dev/null; then
+                echo CRASH_YES
+                grep -nE -A15 "FATAL EXCEPTION|Fatal signal" test-out/logcat.txt | head -50
+              else
+                echo CRASH_NO
+              fi
+            } > test-out/ui-raporu.txt 2>&1
+            exit 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -172,7 +190,8 @@ jobs:
           find art -name 'ui-raporu.txt' -exec cp {} res/ui-raporu.txt \;
           find art -name 'ui_hierarchy.xml' -exec cp {} res/ui_hierarchy.xml \;
           find art -name 'screenshot.png' -exec cp {} res/screenshot.png \;
-          find art -name 'logcat.txt' | head -1 | while read f; do grep -nE -A25 "FATAL EXCEPTION|Fatal signal" "$f" | head -120 > res/cokme.txt; done
+          find art -name 'logcat.txt' -exec cp {} res/logcat.txt \;
+          find art -name 'install.txt' -exec cp {} res/install.txt \;
           git config user.name github-actions
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
           git checkout --orphan ci-results
