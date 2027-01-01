@@ -1,0 +1,41 @@
+----
+w: file:///home/runner/work/NEXUS-Launcher/NEXUS-Launcher/src/FCL/src/main/java/com/mio/util/CenterCropDrawable.kt:49:46 'val opacity: Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/NEXUS-Launcher/NEXUS-Launcher/src/FCL/src/main/java/com/mio/util/DisplayUtil.kt:28:34 'fun getRealMetrics(p0: DisplayMetrics!): Unit' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/NEXUS-Launcher/NEXUS-Launcher/src/FCL/src/main/java/com/mio/util/DisplayUtil.kt:30:40 'fun getDefaultDisplay(): Display!' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/NEXUS-Launcher/NEXUS-Launcher/src/FCL/src/main/java/com/mio/util/DisplayUtil.kt:30:60 'fun getRealMetrics(p0: DisplayMetrics!): Unit' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/NEXUS-Launcher/NEXUS-Launcher/src/FCL/src/main/java/com/tungsten/fcl/control/view/InputMagnifierView.kt:168:13 Condition is always 'true'.
+w: file:///home/runner/work/NEXUS-Launcher/NEXUS-Launcher/src/FCL/src/main/java/com/tungsten/fcl/ui/manage/ShaderPackListPage.kt:32:13 'lateinit' is unnecessary: definitely initialized in constructors.
+w: file:///home/runner/work/NEXUS-Launcher/NEXUS-Launcher/src/FCL/src/main/java/com/tungsten/fcl/ui/manage/ShaderPackListPage.kt:33:13 'lateinit' is unnecessary: definitely initialized in constructors.
+w: file:///home/runner/work/NEXUS-Launcher/NEXUS-Launcher/src/FCL/src/main/java/com/tungsten/fcllibrary/component/theme/ThemeEngine.kt:161:30 'var systemUiVisibility: Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/NEXUS-Launcher/NEXUS-Launcher/src/FCL/src/main/java/com/tungsten/fcllibrary/component/theme/ThemeEngine.kt:162:26 'static field SYSTEM_UI_FLAG_LAYOUT_STABLE: Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/NEXUS-Launcher/NEXUS-Launcher/src/FCL/src/main/java/com/tungsten/fcllibrary/component/theme/ThemeEngine.kt:163:37 'static field SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION: Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/NEXUS-Launcher/NEXUS-Launcher/src/FCL/src/main/java/com/tungsten/fcllibrary/component/theme/ThemeEngine.kt:164:37 'static field SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN: Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/NEXUS-Launcher/NEXUS-Launcher/src/FCL/src/main/java/com/tungsten/fcllibrary/component/theme/ThemeEngine.kt:165:37 'static field SYSTEM_UI_FLAG_HIDE_NAVIGATION: Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/NEXUS-Launcher/NEXUS-Launcher/src/FCL/src/main/java/com/tungsten/fcllibrary/component/theme/ThemeEngine.kt:166:37 'static field SYSTEM_UI_FLAG_FULLSCREEN: Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/NEXUS-Launcher/NEXUS-Launcher/src/FCL/src/main/java/com/tungsten/fcllibrary/component/theme/ThemeEngine.kt:167:37 'static field SYSTEM_UI_FLAG_IMMERSIVE_STICKY: Int' is deprecated. Deprecated in Java.
+
+> Task :FCL:compileDebugJavaWithJavac
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: Some input files use unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+
+> Task :FCL:dexBuilderDebug
+> Task :FCL:processDebugJavaRes
+> Task :FCL:mergeDebugGlobalSynthetics
+> Task :FCL:mergeProjectDexDebug
+> Task :FCL:mergeDebugJavaResource
+> Task :FCL:packageDebug
+> Task :FCL:createDebugApkListingFileRedirect
+> Task :FCL:assembleDebug
+
+[Incubating] Problems report is available at: file:///home/runner/work/NEXUS-Launcher/NEXUS-Launcher/src/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/8.14.4/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 4m 2s
+87 actionable tasks: 87 executed

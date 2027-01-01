@@ -1,0 +1,5 @@
+run: 53139986909
+commit: 8e3e7a156418df34fba6a30549858e46a2acb1d7
+derleme: success
+kurulum_testi: success
+Test edilmedi: Microsoft giris, skin yukleme, 3D skin, oyun kontrolleri, oyun baslatma

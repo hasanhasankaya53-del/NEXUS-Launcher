@@ -1,0 +1,14 @@
+Temel: FCL 37b9b1a9e50e21b5442c512d3578d0f9c2981f5f
+Microsoft giris anahtari var mi: false
+package: name='app.nexus.launcher' versionCode='2' versionName='1.1.0' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
+application-label:'NEXUS'
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v3.2 scheme (APK Signature Scheme v3.2): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+242350d5892a5d100cde424dde3cbab525de69bf3690541f35f3ae83050c2f42  out/NEXUS-debug-x86_64.apk
