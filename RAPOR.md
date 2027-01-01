@@ -1,24 +1,35 @@
-# NEXUS CI raporu notlari
+# NEXUS CI
 
-## Son guncelleme (workflow)
+## Job ayrimi
 
-- ARM64 APK icin `lib/arm64-v8a` ABI dogrulamasi zorunlu; rapora yazilir.
-- Emulator (x86_64) uzerinde:
-  - Ekran goruntusu (`screenshot.png`)
-  - UI hierarchy dump (`ui_hierarchy.xml`)
-  - `skin_viewer`, `nexus_wordmark`, `version_card`, `start` (OYNA), `loader_button` vb. kontrolleri
-  - Crash / FATAL EXCEPTION taramasi
-- Microsoft OAuth: secret yoksa raporda acik UYARI yazilir.
+| Job | Gorev | Artifact |
+|-----|--------|----------|
+| `build-arm64` | Derleme + `arm64-v8a` ABI dogrulama | `NEXUS-arm64` (APK + rapor), `NEXUS-arm64-log` |
+| `test-x86_64` | x86_64 derleme + emülatör kurulum/açılış/screenshot/hierarchy | `NEXUS-emulator-test` |
+
+Job'lar **bagimsizdir**. Biri fail olsa digeri artifact uretmeye devam eder.
+
+## Emulator kritik kontroller
+
+- `adb install` basarisi
+- Process ayakta (`pidof`)
+- `ui_hierarchy.xml` alindi mi
+- FATAL EXCEPTION / Fatal signal yok mu
+
+Eksik UI id'leri (logo, SkinViewer, OYNA) **raporda** yazilir; sadece kritik kontroller job'u kirmiziya ceker.
+
+**NEXUS arayuzu, emülatör testi gectikten ve hierarchy'de ilgili id'ler goruldukten sonra dogrulanmis sayilir.**
+
+## OAuth
+
+`OAUTH_API_KEY` secret yoksa Microsoft girisi calismaz; arm64 raporunda UYARI satiri vardir.
 
 ## Test edilmeyenler
 
-Microsoft giris, skin yukleme, 3D skin dondurme, oyun kontrolleri, gercek oyun baslatma.
+Microsoft giris, skin yukleme, 3D dondurme, oyun kontrolleri, oyun baslatma.
 
-## Artifact
+## ci-results
 
-- `NEXUS-arm64` → telefon icin kullanin (arm64-v8a)
-- `NEXUS-x86_64` → emulator / x86 cihaz
+Kullanilmiyor. Sonuclar yalnizca Actions artifact'larinda.
 
-Sonuclar `ci-results` dalina ve Actions artifactlarina yazilir.
-
-Lisans: GPL-3.0. APK dagitilirsa kaynak da paylasilmalidir.
+Lisans: GPL-3.0.
