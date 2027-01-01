@@ -130,3 +130,6 @@ for name, xml in {
 }.items():
     (RES / f"drawable/bg_nexus_{name}.xml").write_text(xml, encoding="utf-8")
 print("NEXUS changes applied")
+
+import design
+design.apply(ROOT)
