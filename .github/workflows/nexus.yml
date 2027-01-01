@@ -13,9 +13,7 @@ env:
   FCL_COMMIT: 37b9b1a9e50e21b5442c512d3578d0f9c2981f5f
 
 jobs:
-  # ---------------------------------------------------------------------------
-  # ARM64: only build + ABI verify. Delivers phone APK. Independent of emulator.
-  # ---------------------------------------------------------------------------
+  # ARM64: only build + ABI verify. Independent of emulator.
   build-arm64:
     runs-on: ubuntu-latest
     steps:
@@ -101,10 +99,7 @@ jobs:
           path: build-arm64.log
           if-no-files-found: warn
 
-  # ---------------------------------------------------------------------------
-  # x86_64: build + emulator install, launch, screenshot, UI hierarchy.
-  # Independent of arm64. Failure does not block ARM64 artifact.
-  # ---------------------------------------------------------------------------
+  # x86_64: build + emulator tests. Independent of arm64.
   test-x86_64:
     runs-on: ubuntu-latest
     steps:
@@ -160,18 +155,11 @@ jobs:
           script: |
             set +e
             mkdir -p test-out
-            FAIL=0
 
-            echo "=== workspace ===" | tee test-out/debug.txt
-            ls -la out/ >> test-out/debug.txt 2>&1
+            ls -la out/ > test-out/debug.txt 2>&1
 
             adb install -r out/NEXUS-debug-x86_64.apk > test-out/install.txt 2>&1
-            INSTALL_RC=$?
-            echo "install_exit=$INSTALL_RC" >> test-out/install.txt
-            if [ "$INSTALL_RC" -ne 0 ]; then
-              echo "INSTALL_FAILED" | tee -a test-out/ui-raporu.txt
-              FAIL=1
-            fi
+            echo "install_exit=$?" >> test-out/install.txt
 
             adb logcat -c
             adb shell monkey -p app.nexus.launcher -c android.intent.category.LAUNCHER 1 > test-out/monkey.txt 2>&1
@@ -183,6 +171,8 @@ jobs:
             adb shell uiautomator dump /sdcard/window_dump.xml 2>/dev/null
             adb pull /sdcard/window_dump.xml test-out/ui_hierarchy.xml 2>/dev/null
 
+            REPORT=test-out/ui-raporu.txt
+            : > "$REPORT"
             {
               echo "=== NEXUS emulator UI / crash raporu ==="
               date -u +%Y-%m-%dT%H:%M:%SZ
@@ -195,7 +185,6 @@ jobs:
                 echo "PID: $(cat test-out/pid.txt)"
               else
                 echo "UYARI: process bulunamadi"
-                FAIL=1
               fi
               echo ""
               echo "--- NEXUS ana ekran kontrolleri ---"
@@ -214,25 +203,27 @@ jobs:
                 fi
               else
                 echo "HATA: ui_hierarchy.xml yok"
-                FAIL=1
               fi
               echo ""
               echo "--- crash ---"
               if [ -f test-out/logcat.txt ] && grep -E "FATAL EXCEPTION|Fatal signal" test-out/logcat.txt >/dev/null 2>&1; then
                 echo "CRASH TESPIT EDILDI"
                 grep -nE -A15 "FATAL EXCEPTION|Fatal signal" test-out/logcat.txt | head -50 || true
-                FAIL=1
               else
                 echo "Crash yok (FATAL EXCEPTION / Fatal signal bulunamadi)"
               fi
-              echo ""
-              echo "FAIL_FLAG=$FAIL"
-            } | tee test-out/ui-raporu.txt
+            } >> "$REPORT" 2>&1
 
-            # Persist fail flag for the next step (runner script exit is separate)
+            # Compute fail flag outside any pipe/subshell
+            FAIL=0
+            if grep -q 'install_exit=[^0]' test-out/install.txt 2>/dev/null; then FAIL=1; fi
+            if grep -q 'install_exit=0' test-out/install.txt 2>/dev/null; then :; else FAIL=1; fi
+            if [ ! -s test-out/pid.txt ]; then FAIL=1; fi
+            if [ ! -f test-out/ui_hierarchy.xml ]; then FAIL=1; fi
+            if [ -f test-out/logcat.txt ] && grep -E "FATAL EXCEPTION|Fatal signal" test-out/logcat.txt >/dev/null 2>&1; then FAIL=1; fi
             echo "$FAIL" > test-out/fail_flag.txt
-
-            # Always exit 0 here so artifacts upload; fail is enforced after upload.
+            echo "FAIL_FLAG=$FAIL" >> "$REPORT"
+            cat "$REPORT"
             exit 0
 
       - name: Upload emulator test artifacts
@@ -251,7 +242,7 @@ jobs:
         run: |
           set +e
           if [ -f test-out/fail_flag.txt ]; then
-            FLAG=$(cat test-out/fail_flag.txt | tr -d '[:space:]')
+            FLAG=$(tr -d '[:space:]' < test-out/fail_flag.txt)
           else
             FLAG=1
             echo "fail_flag.txt yok — emulator script muhtemelen calismadi"
@@ -265,4 +256,4 @@ jobs:
             echo "NEXUS arayuzu DOGRULANMADI."
             exit 1
           fi
-          echo "Emulator testi kritik kontrollerden gecti (detay: NEXUS-emulator-test artifact)."
+          echo "Emulator kritik kontrollerden gecti. Detay: NEXUS-emulator-test artifact."
