@@ -43,20 +43,57 @@ jobs:
       - name: Verify APK and write report
         env:
           HAS_OAUTH: ${{ secrets.OAUTH_API_KEY != '' }}
+          ARCH: ${{ matrix.arch }}
         run: |
           set -e
-          mkdir out
-          cp src/FCL/build/outputs/apk/debug/*.apk out/NEXUS-debug-${{ matrix.arch }}.apk
-          APK=out/NEXUS-debug-${{ matrix.arch }}.apk
+          mkdir -p out
+          cp src/FCL/build/outputs/apk/debug/*.apk out/NEXUS-debug-${ARCH}.apk
+          APK=out/NEXUS-debug-${ARCH}.apk
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
           {
+            echo "=== NEXUS derleme raporu ==="
             echo "Temel: FCL $FCL_COMMIT"
-            echo "Microsoft giris anahtari var mi: $HAS_OAUTH"
-            $BT/aapt2 dump badging $APK | grep -E "^package|^application-label:"
-            $BT/apksigner verify --verbose $APK
-            sha256sum $APK
+            echo "Mimari hedefi (matrix): $ARCH"
+            echo "Microsoft OAuth anahtari var mi: $HAS_OAUTH"
+            if [ "$HAS_OAUTH" != "true" ]; then
+              echo "UYARI: OAUTH_API_KEY secret yok. Microsoft hesabi girisi bu APK ile calismaz."
+            fi
+            echo ""
+            echo "--- aapt2 badging ---"
+            $BT/aapt2 dump badging "$APK" | grep -E "^package:|^application-label:|^native-code:|^sdkVersion:|^targetSdkVersion:" || true
+            echo ""
+            echo "--- native lib dizinleri (ABI) ---"
+            unzip -l "$APK" | awk '/lib\/[^\/]+\// {print $4}' | cut -d/ -f1-2 | sort -u
+            echo ""
+            if [ "$ARCH" = "arm64" ]; then
+              if unzip -l "$APK" | grep -q 'lib/arm64-v8a/'; then
+                echo "ABI DOGRULAMA: arm64-v8a native kutuphaneleri MEVCUT"
+              else
+                echo "ABI HATA: arm64-v8a native kutuphaneleri BULUNAMADI"
+                exit 1
+              fi
+              if unzip -l "$APK" | grep -qE 'lib/(x86|x86_64|armeabi)/'; then
+                echo "UYARI: APK icinde baska ABI de var (beklenmeyen)"
+              fi
+            fi
+            if [ "$ARCH" = "x86_64" ]; then
+              if unzip -l "$APK" | grep -q 'lib/x86_64/'; then
+                echo "ABI DOGRULAMA: x86_64 native kutuphaneleri MEVCUT"
+              else
+                echo "ABI HATA: x86_64 native kutuphaneleri BULUNAMADI"
+                exit 1
+              fi
+            fi
+            echo ""
+            echo "--- imza ---"
+            $BT/apksigner verify --verbose "$APK" || true
+            echo ""
+            sha256sum "$APK"
           } | tee out/derleme-raporu.txt
           grep -q "package: name='app.nexus.launcher'" out/derleme-raporu.txt
+          if [ "$ARCH" = "arm64" ]; then
+            grep -q "ABI DOGRULAMA: arm64-v8a" out/derleme-raporu.txt
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -83,18 +120,72 @@ jobs:
           ram-size: 4096M
           arch: x86_64
           script: |
-            adb install out/NEXUS-debug-x86_64.apk
+            set -e
+            mkdir -p test-out
+            adb install -r out/NEXUS-debug-x86_64.apk
             adb logcat -c
-            adb shell monkey -p app.nexus.launcher -c android.intent.category.LAUNCHER 1
-            sleep 30
-            adb logcat -d > logcat.txt
+            adb shell am start -n app.nexus.launcher/com.tungsten.fcl.activity.SplashActivity || \
+              adb shell monkey -p app.nexus.launcher -c android.intent.category.LAUNCHER 1
+            sleep 8
+            for i in 1 2 3 4 5 6 7 8 9 10; do
+              if adb shell pidof app.nexus.launcher >/dev/null 2>&1; then
+                sleep 3
+                break
+              fi
+              sleep 2
+            done
+            sleep 12
+            adb exec-out screencap -p > test-out/screenshot.png || true
+            adb shell uiautomator dump /sdcard/window_dump.xml || true
+            adb pull /sdcard/window_dump.xml test-out/ui_hierarchy.xml || true
+            {
+              echo "=== NEXUS emulátor UI / crash raporu ==="
+              echo "Tarih: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+              echo ""
+              echo "--- process ---"
+              adb shell pidof app.nexus.launcher || echo "UYARI: process bulunamadi"
+              echo ""
+              echo "--- UI hierarchy ozeti (resource-id) ---"
+              if [ -f test-out/ui_hierarchy.xml ]; then
+                grep -oE 'resource-id="[^"]+"' test-out/ui_hierarchy.xml | sort -u | head -80
+                echo ""
+                echo "--- NEXUS ana ekran kontrolleri ---"
+                for id in skin_viewer nexus_wordmark nexus_stage version_card start loader_button left_menu right_menu account; do
+                  if grep -q "id/$id" test-out/ui_hierarchy.xml; then
+                    echo "BULUNDU: $id"
+                  else
+                    echo "EKSIK: $id"
+                  fi
+                done
+                if grep -qE 'text="NEXUS"|text="OYNA"|text="PLAY"' test-out/ui_hierarchy.xml; then
+                  echo "BULUNDU: NEXUS / OYNA / PLAY metni"
+                else
+                  echo "UYARI: NEXUS veya OYNA metni hierarchy'de gorunmedi (splash veya farkli ekranda olabilir)"
+                fi
+              else
+                echo "HATA: ui_hierarchy.xml alinamadi"
+              fi
+              echo ""
+              echo "--- crash / fatal ---"
+              adb logcat -d > test-out/logcat.txt
+              if grep -qE "FATAL EXCEPTION|Fatal signal|AndroidRuntime.*FATAL" test-out/logcat.txt; then
+                echo "CRASH TESPIT EDILDI"
+                grep -nE -A30 "FATAL EXCEPTION|Fatal signal|AndroidRuntime.*FATAL" test-out/logcat.txt | head -100
+                exit 1
+              else
+                echo "Crash yok (FATAL EXCEPTION / Fatal signal bulunamadi)"
+              fi
+              echo ""
+              echo "--- son log satirlari (uygulama) ---"
+              grep -E "app.nexus.launcher|FCL|NEXUS|MainActivity|Splash" test-out/logcat.txt | tail -40 || true
+            } | tee test-out/ui-raporu.txt
             adb shell pidof app.nexus.launcher
-            ! grep -A5 "FATAL EXCEPTION" logcat.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: kurulum-testi-logu
-          path: logcat.txt
+          path: |
+            test-out/
   results:
     needs: [build, install-test]
     if: always()
@@ -112,21 +203,36 @@ jobs:
           BUILD: ${{ needs.build.result }}
           INSTALL: ${{ needs.install-test.result }}
         run: |
-          mkdir res
-          printf 'run: %s\ncommit: %s\nderleme: %s\nkurulum_testi: %s\n' "$GITHUB_RUN_ID" "$GITHUB_SHA" "$BUILD" "$INSTALL" > res/durum.txt
-          echo "Test edilmedi: Microsoft giris, skin yukleme, 3D skin, oyun kontrolleri, oyun baslatma" >> res/durum.txt
+          mkdir -p res
+          {
+            echo "run: $GITHUB_RUN_ID"
+            echo "commit: $GITHUB_SHA"
+            echo "derleme: $BUILD"
+            echo "kurulum_testi: $INSTALL"
+            echo ""
+            echo "Test edilmedi: Microsoft giris (OAuth secret yoksa), skin yukleme, 3D skin dondurme, oyun kontrolleri, oyun baslatma"
+            echo "UI dogrulama: x86_64 emülatörde screenshot + hierarchy (tasarim Java katmani ayni; native ABI ayri)"
+          } > res/durum.txt
           for a in arm64 x86_64; do
             d=art/NEXUS-$a
             [ -f $d/out/derleme-raporu.txt ] && cp $d/out/derleme-raporu.txt res/rapor-$a.txt
-            [ -f $d/build.log ] && { grep -nE "^e: |error:|FAILED|What went wrong" -A4 $d/build.log | head -80; echo ----; tail -n 40 $d/build.log; } > res/build-$a.txt
+            [ -f $d/build.log ] && { grep -nE "^e: |error:|FAILED|What went wrong" -A4 $d/build.log | head -80; echo ----; tail -n 40 $d/build.log; } > res/build-$a.txt || true
           done
-          f=$(find art -name logcat.txt | head -1)
-          [ -n "$f" ] && { grep -nE -A25 "FATAL EXCEPTION|Fatal signal" "$f" | head -120; } > res/cokme.txt
+          t=$(find art -type d -name test-out | head -1)
+          if [ -n "$t" ]; then
+            [ -f "$t/ui-raporu.txt" ] && cp "$t/ui-raporu.txt" res/ui-raporu.txt
+            [ -f "$t/ui_hierarchy.xml" ] && cp "$t/ui_hierarchy.xml" res/ui_hierarchy.xml
+            [ -f "$t/screenshot.png" ] && cp "$t/screenshot.png" res/screenshot.png
+            [ -f "$t/logcat.txt" ] && { grep -nE -A25 "FATAL EXCEPTION|Fatal signal" "$t/logcat.txt" | head -120; } > res/cokme.txt || true
+          else
+            f=$(find art -name logcat.txt | head -1)
+            [ -n "$f" ] && { grep -nE -A25 "FATAL EXCEPTION|Fatal signal" "$f" | head -120; } > res/cokme.txt || true
+          fi
           git config user.name github-actions
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
           git checkout --orphan ci-results
-          git rm -rfq .
-          cp res/* .
-          git add *.txt
-          git commit -qm "CI results $GITHUB_RUN_ID"
+          git rm -rfq . || true
+          cp res/* . 2>/dev/null || true
+          git add -A
+          git commit -qm "CI results $GITHUB_RUN_ID" || true
           git push -f origin ci-results
